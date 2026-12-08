@@ -7,8 +7,35 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - name: Ekstrak zip (kalau diunggah sebagai zip)
-        run: if [ -f GlassEdge.zip ]; then unzip -o GlassEdge.zip; fi
+        with:
+          fetch-depth: 0
+      - name: Ekstrak zip (nama file bebas, mis. GlassEdge (1).zip)
+        shell: bash
+        run: |
+          shopt -s nullglob nocaseglob
+          zips=(*.zip)
+          if [ ${#zips[@]} -eq 0 ]; then
+            echo "Tidak ada file zip di root, memakai file proyek apa adanya."
+            exit 0
+          fi
+          # pilih zip yang paling baru diunggah (berdasarkan waktu commit)
+          best=""; bestt=-1
+          for f in "${zips[@]}"; do
+            t=$(git log -1 --format=%ct -- "$f" 2>/dev/null || echo 0)
+            t=${t:-0}
+            if [ "$t" -gt "$bestt" ]; then best="$f"; bestt=$t; fi
+          done
+          echo "Memakai: $best"
+          rm -rf /tmp/proj && mkdir -p /tmp/proj
+          unzip -q -o -- "$best" -d /tmp/proj
+          # kalau isi zip dibungkus satu folder, naikkan isinya
+          src=/tmp/proj
+          if [ ! -f "$src/settings.gradle" ]; then
+            sub=$(find /tmp/proj -maxdepth 2 -name settings.gradle -print -quit)
+            [ -n "$sub" ] && src=$(dirname "$sub")
+          fi
+          cp -a "$src"/. .
+          test -f settings.gradle || { echo "settings.gradle tidak ditemukan di zip"; exit 1; }
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
